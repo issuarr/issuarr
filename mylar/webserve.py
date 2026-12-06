@@ -9102,11 +9102,13 @@ class WebInterface(object):
         else:
             data = r.json()
 
-        try:
-            q_apikey = data['config']['misc']['api_key']
-        except:
+        # SABnzbd-compatible clients like nzbfast answer get_config without echoing the key back
+        config = data.get('config') if isinstance(data, dict) and not data.get('error') else None
+        if not isinstance(config, dict):
             logger.error('Error detected attempting to retrieve SAB data using FULL API Key')
             return json.dumps({"status": False, "message": "Invalid API Key provided.", "version": str(version)})
+        misc = config.get('misc')
+        q_apikey = (misc.get('api_key') if isinstance(misc, dict) else None) or sabapikey
 
         mylar.CONFIG.SAB_APIKEY = q_apikey
         logger.info('APIKey provided is the FULL API Key which is the correct key.')
