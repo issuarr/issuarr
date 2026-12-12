@@ -5380,6 +5380,21 @@ class WebInterface(object):
             raise cherrypy.HTTPError(400)
         return self._attention_json(acts[action](path))
     library_check_act.exposed = True
+
+    def library_check_act_many(self, action, paths='[]'):
+        self._attention_post()
+        if action not in library_check.ACTIONS:
+            raise cherrypy.HTTPError(400)
+        try:
+            paths = [p for p in json.loads(paths) if isinstance(p, str)]
+        except ValueError:
+            paths = []
+        if not paths:
+            return self._attention_json({'ok': False, 'note': 'No files were ticked.'})
+        if not library_check.act_many(action, paths):
+            return self._attention_json({'ok': False, 'note': 'A library check or another batch is running. Try again when it finishes.'})
+        return self._attention_json({'ok': True})
+    library_check_act_many.exposed = True
     def duplicates(self):
         dest = 'the Duplicates folder (%s)' % mylar.CONFIG.DUPLICATE_DUMP if mylar.CONFIG.DDUMP and mylar.CONFIG.DUPLICATE_DUMP not in (None, '', 'None') \
             else 'the trash, where they are deleted after %s days' % attention.trash_days()

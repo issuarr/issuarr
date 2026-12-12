@@ -235,3 +235,57 @@ def test_a_rar_webp_called_damaged_is_opened_again(lib, monkeypatch):
     run_scan()
     found = {f['name']: f['status'] for f in library_check.status()['files']}
     assert found['Saga 005.cbr'] == 'repack'
+
+
+def run_batch(action, paths):
+    assert library_check.act_many(action, paths)
+    for _ in range(100):
+        if library_check.STATE['job']['state'] == 'done':
+            return library_check.STATE['job']
+        time.sleep(0.05)
+    raise AssertionError('the batch did not finish')
+
+
+def test_a_batch_remove_trashes_each_file_and_rescans_the_series_once(lib):
+    db, folder, rescans = lib
+    run_scan()
+    rescans.clear()
+    job = run_batch('remove', [str(folder / 'Saga 003.cbz'), str(folder / 'Saga 004.cbz')])
+    assert job['ok'] == 2 and not job['skipped'] and not job['failed']
+    assert not (folder / 'Saga 003.cbz').exists() and not (folder / 'Saga 004.cbz').exists()
+    assert rescans == ['1']
+    assert library_check.status()['job']['note'] == 'Moved 2 files to the trash.'
+
+
+def test_a_batch_download_again_skips_unmatched_files_and_wants_the_rest(lib, monkeypatch):
+    db, folder, _ = lib
+    run_scan()
+    db.c.execute("UPDATE library_check SET issueid=NULL WHERE path=?", [str(folder / 'Saga 004.cbz')])
+    order = []
+    monkeypatch.setattr(matching, '_rescan', lambda c: order.append(db.select("SELECT Status FROM issues WHERE IssueID='i3'")[0]['Status']))
+    job = run_batch('redownload', [str(folder / n) for n in ('Saga 002.cbz', 'Saga 003.cbz', 'Saga 004.cbz')])
+    assert job['ok'] == 2 and job['skipped'] == {'not matched to an issue': 1}
+    assert (folder / 'Saga 004.cbz').exists() and not (folder / 'Saga 003.cbz').exists()
+    assert order == ['Downloaded']      # the rescan runs before the issues are marked Wanted
+    assert [r['Status'] for r in db.select("SELECT Status FROM issues WHERE IssueID IN ('i2', 'i3')")] == ['Wanted', 'Wanted']
+    assert job['note'] == ('Moved 2 files to the trash and marked 2 issues Wanted, so the next search looks for them. '
+                           '1 file skipped: not matched to an issue.')
+
+
+def test_a_batch_unwrap_leaves_files_with_nothing_to_unwrap(lib):
+    db, folder, rescans = lib
+    run_scan()
+    job = run_batch('unwrap', [str(folder / 'Saga 002.cbz'), str(folder / 'Saga 003.cbz'), str(folder / 'Saga 001.cbz')])
+    assert job['ok'] == 1 and job['skipped'] == {'nothing to unwrap': 1, 'no longer listed': 1}
+    assert (folder / 'Saga 003.cbz').exists()
+
+
+def test_a_batch_and_a_check_dont_run_together(lib, monkeypatch):
+    db, folder, _ = lib
+    run_scan()
+    monkeypatch.setitem(library_check.STATE, 'job', dict(library_check.STATE['job'] or {}, state='running'))
+    assert not library_check.scan()
+    assert not library_check.act_many('remove', [str(folder / 'Saga 003.cbz')])
+    library_check.STATE['job']['state'] = 'done'
+    monkeypatch.setitem(library_check.STATE, 'state', 'running')
+    assert not library_check.act_many('remove', [str(folder / 'Saga 003.cbz')])
