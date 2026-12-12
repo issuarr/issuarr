@@ -21,6 +21,15 @@
 
         <section class="section" aria-label="Files that need a look">
             <p class="section-note" id="lc-note" aria-live="polite">Loading…</p>
+            <label class="set-inline lc-all" id="lc-all-wrap" hidden><input type="checkbox" id="lc-all" /> Select all</label>
+            <div class="bulk-bar" id="lc-bulk" hidden>
+                <span class="bulk-count" id="lc-bulk-count"></span>
+                <button type="button" class="btn btn-sm" data-bulk="redownload" title="Move them to the trash and mark their issues Wanted">Download again</button>
+                <button type="button" class="btn btn-sm" data-bulk="remove" title="Move them to the trash">Remove</button>
+                <button type="button" class="btn btn-sm" data-bulk="unwrap">Unwrap</button>
+                <button type="button" class="btn btn-sm" data-bulk="repack" title="Make each a .cbz with the same pages; the originals go to the trash">Repack to .cbz</button>
+                <button type="button" class="btn btn-sm btn-ghost" id="lc-bulk-none">Clear selection</button>
+            </div>
             <ul id="lc-list" class="lc-list"></ul>
         </section>
     </div>

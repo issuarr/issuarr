@@ -1583,6 +1583,10 @@ a.w-where:hover { color: var(--text); text-decoration-color: currentColor; }
 .lc-file { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
 .lc-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .lc-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.lc-file .lc-main { flex: 1 1 240px; }
+.lc-file input[type="checkbox"], .lc-all input[type="checkbox"] { width: 17px; height: 17px; margin: 0; flex: none; }
+.lc-file.is-picked { background: color-mix(in srgb, var(--text) 8%, var(--surface)); }
+.lc-all[hidden] { display: none !important; }
 /* Tools > Duplicates */
 .dp-list { display: flex; flex-direction: column; gap: 14px; }
 .dp-group { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; background: var(--surface); }

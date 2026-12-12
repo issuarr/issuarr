@@ -41,7 +41,7 @@ import mylar
 from mylar import db, logger
 
 STATE = {'state': 'idle', 'done': 0, 'total': 0, 'opened': 0, 'trusted': 0, 'finished': None, 'stop': False, 'error': None,
-         'comicid': None}
+         'comicid': None, 'job': None}
 _LOCK = threading.Lock()
 
 IMAGE_EXT = ('.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.avif', '.jxl')
@@ -118,7 +118,7 @@ def scan(comicid=None):
     """Check the library, or with comicid just that series. A series check reads every one of
     its files again, whatever was remembered, since it's asked for when something looks wrong."""
     with _LOCK:
-        if STATE['state'] == 'running':
+        if STATE['state'] == 'running' or _job_running():
             return False
         STATE.update(state='running', done=0, total=0, opened=0, trusted=0, finished=None, stop=False, error=None,
                      comicid=comicid)
@@ -218,6 +218,7 @@ def stop():
 def status(comicid=None):
     """The check's progress and the files that need a look, or with comicid just that series' files."""
     out = {k: STATE[k] for k in ('state', 'done', 'total', 'opened', 'trusted', 'finished', 'error', 'comicid')}
+    out['job'] = dict(STATE['job']) if STATE['job'] else None
     myDB = db.DBConnection()
     ensure(myDB)
     rows = myDB.select("SELECT l.*, c.ComicName, c.ComicYear, i.Issue_Number FROM library_check l "
@@ -251,7 +252,7 @@ def _trash(path):
     return dest
 
 
-def unwrap(path):
+def unwrap(path, rescan=True):
     """Replace a file that wraps one comic archive with that comic's pages, as a .cbz. Its own
     ComicInfo.xml is kept when the inner comic has none. The original goes to the trash."""
     from mylar import matching
@@ -306,12 +307,12 @@ def unwrap(path):
                     [os.path.basename(final), row['comicid'], os.path.basename(path)])
     myDB.action('DELETE FROM library_check WHERE path=?', [path])
     logger.info('[LIBRARY-CHECK] Unwrapped %s (original in %s).' % (os.path.basename(final), trashed))
-    if row['comicid']:
+    if row['comicid'] and rescan:
         matching._rescan(row['comicid'])
-    return {'ok': True, 'note': 'Unwrapped %s. The original is in the trash.' % os.path.basename(final)}
+    return {'ok': True, 'note': 'Unwrapped %s. The original is in the trash.' % os.path.basename(final), 'comicid': row['comicid']}
 
 
-def redownload(path):
+def redownload(path, rescan=True):
     """Send a damaged file to the trash and mark its issue Wanted so it's searched for again."""
     from mylar import matching
     myDB = db.DBConnection()
@@ -322,14 +323,19 @@ def redownload(path):
         return {'ok': False, 'note': 'That file isn\'t matched to an issue, so there\'s nothing to search for. Use Remove instead.'}
     _trash(path)
     myDB.action('DELETE FROM library_check WHERE path=?', [path])
+    out = {'ok': True, 'note': '%s is in the trash and the issue is Wanted, so the next search looks for it.' % os.path.basename(path),
+           'comicid': row['comicid'], 'issueid': row['issueid']}
+    if not rescan:
+        logger.info('[LIBRARY-CHECK] %s went to the trash; issue %s is to be Wanted again.' % (os.path.basename(path), row['issueid']))
+        return out
     if row['comicid']:
         matching._rescan(row['comicid'])
     myDB.upsert('issues', {'Status': 'Wanted'}, {'IssueID': row['issueid']})
     logger.info('[LIBRARY-CHECK] %s went to the trash; issue %s is Wanted again.' % (os.path.basename(path), row['issueid']))
-    return {'ok': True, 'note': '%s is in the trash and the issue is Wanted, so the next search looks for it.' % os.path.basename(path)}
+    return out
 
 
-def remove(path):
+def remove(path, rescan=True):
     """Send a listed file to the trash without searching again."""
     from mylar import matching
     myDB = db.DBConnection()
@@ -338,12 +344,12 @@ def remove(path):
         return {'ok': False, 'note': 'That file isn\'t one listed here.'}
     _trash(path)
     myDB.action('DELETE FROM library_check WHERE path=?', [path])
-    if row['comicid']:
+    if row['comicid'] and rescan:
         matching._rescan(row['comicid'])
-    return {'ok': True, 'note': '%s is in the trash.' % os.path.basename(path)}
+    return {'ok': True, 'note': '%s is in the trash.' % os.path.basename(path), 'comicid': row['comicid']}
 
 
-def repack(path):
+def repack(path, rescan=True):
     """Repack a solid RAR as a .cbz with the same entries. The original goes to the trash."""
     from mylar import attention, matching, webp
     myDB = db.DBConnection()
@@ -359,6 +365,109 @@ def repack(path):
     attention.forget(path)
     logger.info('[LIBRARY-CHECK] Repacked %s as %s (original in %s).' % (
         os.path.basename(path), os.path.basename(res['target']), res['backup']))
-    if row['comicid']:
+    if row['comicid'] and rescan:
         matching._rescan(row['comicid'])
-    return {'ok': True, 'note': 'Repacked it as %s. The original is in the trash.' % os.path.basename(res['target'])}
+    return {'ok': True, 'note': 'Repacked it as %s. The original is in the trash.' % os.path.basename(res['target']),
+            'comicid': row['comicid']}
+
+
+ACTIONS = {'unwrap': unwrap, 'repack': repack, 'redownload': redownload, 'remove': remove}
+DONE_TEXT = {'redownload': 'Moved %s to the trash and marked %s Wanted, so the next search looks for them.',
+             'remove': 'Moved %s to the trash.', 'unwrap': 'Unwrapped %s. The originals are in the trash.',
+             'repack': 'Repacked %s as .cbz. The originals are in the trash.'}
+
+
+def _job_running():
+    return bool(STATE['job']) and STATE['job']['state'] == 'running'
+
+
+def _files(n):
+    return '1 file' if n == 1 else '%s files' % n
+
+
+def _why_not(action, row, path):
+    """Why a ticked file is left out of a batch, or None when the action applies to it."""
+    if row is None or row['status'] not in LISTED or not os.path.isfile(path):
+        return 'no longer listed'
+    if action == 'redownload':
+        if row['status'] == 'repack':
+            return 'a solid RAR (use Repack to .cbz)'
+        if not row['issueid']:
+            return 'not matched to an issue'
+    if action == 'unwrap' and (row['status'] != 'nested' or not row['inner']):
+        return 'nothing to unwrap'
+    if action == 'repack' and row['status'] != 'repack':
+        return 'not a solid RAR'
+    return None
+
+
+def act_many(action, paths):
+    """Run one action on several listed files in the background. False when a check or another batch is running."""
+    if action not in ACTIONS:
+        raise ValueError(action)
+    with _LOCK:
+        if STATE['state'] == 'running' or _job_running():
+            return False
+        STATE['stop'] = False
+        STATE['job'] = {'state': 'running', 'action': action, 'done': 0, 'total': len(paths), 'ok': 0, 'failed': 0,
+                        'skipped': {}, 'note': None}
+    threading.Thread(target=_act_many, args=(action, list(paths)), name='LIBRARY-CHECK-ACT', daemon=True).start()
+    return True
+
+
+def _act_many(action, paths):
+    from mylar import matching
+    job = STATE['job']
+    series, wanted = [], []
+    try:
+        myDB = db.DBConnection()
+        for path in paths:
+            if STATE['stop']:
+                break
+            job['done'] += 1
+            why = _why_not(action, _row(myDB, path), path)
+            if why:
+                job['skipped'][why] = job['skipped'].get(why, 0) + 1
+                continue
+            try:
+                res = ACTIONS[action](path, rescan=False)
+            except Exception as e:
+                logger.warn('[LIBRARY-CHECK] Unable to %s %s: %s' % (action, path, e))
+                res = {'ok': False}
+            if not res.get('ok'):
+                job['failed'] += 1
+                continue
+            job['ok'] += 1
+            if res.get('comicid') and res['comicid'] not in series:
+                series.append(res['comicid'])
+            if res.get('issueid'):
+                wanted.append(res['issueid'])
+        for comicid in series:
+            try:
+                matching._rescan(comicid)
+            except Exception as e:
+                logger.warn('[LIBRARY-CHECK] Unable to rescan series %s: %s' % (comicid, e))
+        for issueid in wanted:
+            myDB.upsert('issues', {'Status': 'Wanted'}, {'IssueID': issueid})
+    except Exception as e:
+        logger.warn('[LIBRARY-CHECK] The batch stopped: %s' % e)
+        job['failed'] += len(paths) - job['done']
+    finally:
+        job['note'] = _summary(action, job, len(wanted), len(paths) - job['done'] if STATE['stop'] else 0)
+        logger.info('[LIBRARY-CHECK] %s' % job['note'])
+        job['state'] = 'done'
+
+
+def _summary(action, job, wanted, left):
+    parts = []
+    if job['ok']:
+        text = DONE_TEXT[action]
+        parts.append(text % (_files(job['ok']), '1 issue' if wanted == 1 else '%s issues' % wanted) if action == 'redownload'
+                     else text % _files(job['ok']))
+    for why, n in sorted(job['skipped'].items()):
+        parts.append('%s skipped: %s.' % (_files(n), why))
+    if job['failed']:
+        parts.append('%s couldn\'t be done; see the log.' % _files(job['failed']))
+    if left:
+        parts.append('Stopped with %s left untouched.' % _files(left))
+    return ' '.join(parts) or 'Nothing was done.'
