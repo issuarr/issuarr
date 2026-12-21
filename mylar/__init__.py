@@ -535,6 +535,12 @@ def start():
                           next_run_time=datetime.datetime.utcnow() + datetime.timedelta(minutes=1),
                           trigger=IntervalTrigger(hours=0, minutes=clientwatch.TICK, timezone='UTC'))
 
+            # Transfers Issuarr queued at slskd (Soulseek): file the finished ones (does nothing while Soulseek is off)
+            from mylar.downloaders import slskd
+            SCHED.add_job(func=slskd.tick, id='slskd', name='Check slskd transfers', max_instances=1, coalesce=True,
+                          next_run_time=datetime.datetime.utcnow() + datetime.timedelta(minutes=1),
+                          trigger=IntervalTrigger(hours=0, minutes=slskd.TICK, timezone='UTC'))
+
             # Indexers from Prowlarr, while Keep in sync is on (does nothing otherwise)
             from mylar import prowlarr
             SCHED.add_job(func=prowlarr.sync, id='prowlarr', name='Prowlarr Sync', max_instances=1, coalesce=True,

@@ -461,6 +461,12 @@ _CONFIG_DEFINITIONS = OrderedDict({
     'AIRDCPP_ANNOUNCE_HUB': (str, 'DCPP', ""),
     'AIRDCPP_ANNOUNCE_BOTS': (str, 'DCPP', ""),
 
+    'ENABLE_SLSKD': (bool, 'Soulseek', False),
+    'SLSKD_HOST': (str, 'Soulseek', ""),
+    'SLSKD_APIKEY': (str, 'Soulseek', ""),
+    'SLSKD_DOWNLOAD_DIR': (str, 'Soulseek', ""),
+    'SLSKD_VERSION': (str, 'Soulseek', ""),
+
     'AUTO_SNATCH': (bool, 'AutoSnatch', False),
     'AUTO_SNATCH_SCRIPT': (str, 'AutoSnatch', None),
     'PP_SSHHOST': (str, 'AutoSnatch', None),
@@ -1991,8 +1997,11 @@ class Config(object):
         if self.ENABLE_AIRDCPP:
             PR.append('AirDCPP')
             PR_NUM += 1
+        if getattr(self, 'ENABLE_SLSKD', False) and has_host(getattr(self, 'SLSKD_HOST', '')):
+            PR.append('Soulseek')
+            PR_NUM += 1
 
-        PPR = ['Experimental', 'DDL(GetComics)', 'DDL(Internet Archive)', 'DDL(External)', 'AirDCPP']
+        PPR = ['Experimental', 'DDL(GetComics)', 'DDL(Internet Archive)', 'DDL(External)', 'AirDCPP', 'Soulseek']
         if self.NEWZNAB:
             for ens in self.EXTRA_NEWZNABS:
                 if str(ens[5]) == '1' and has_host(ens[1]): # if newznabs are enabled
@@ -2162,6 +2171,8 @@ class Config(object):
                        t_id = 203
                    elif 'DDL(External)' in prov_t:
                        t_id = 201
+                   elif prov_t == 'Soulseek':
+                       t_id = 204
                    elif any(['experimental' in prov_t, 'Experimental' in prov_t]):
                        t_id = 101
                    else:
@@ -2202,6 +2213,9 @@ class Config(object):
                elif 'AirDCPP' in tmp_prov:
                    t_type = 'AirDCPP'
                    t_id = 202
+               elif tmp_prov == 'Soulseek':
+                   t_type = 'soulseek'
+                   t_id = 204
                elif any(['experimental' in tmp_prov, 'Experimental' in tmp_prov]):
                    tmp_prov = 'experimental'
                    t_type = 'experimental'

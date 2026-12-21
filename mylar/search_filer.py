@@ -316,6 +316,8 @@ class search_check(object):
                             comsize_b = entry['size']  # bytes, from the item's file list
                         elif entry['site'] == 'DDL(External)':
                             comsize_b = '0' #External links ! filesize
+                        elif entry['site'] == 'Soulseek':
+                            comsize_b = entry.get('size_bytes') or None
                         elif entry['site'] == 'AirDCPP':
                             # Use size_bytes if available, otherwise use the formatted size string
                             if 'size_bytes' in entry and entry['size_bytes']:
@@ -400,9 +402,9 @@ class search_check(object):
                     )
                     return None
 
-        if UseFuzzy == "1" or nzbprov.lower() == 'airdcpp':
+        if UseFuzzy == "1" or nzbprov.lower() in ('airdcpp', 'soulseek'):
             logger.fdebug(
-                'Year has been fuzzied for this series, or provider is AirDC++'
+                'Year has been fuzzied for this series, or provider is AirDC++ or Soulseek (no post dates)'
                 ' ignoring store date comparison entirely.'
             )
             postdate_int = None

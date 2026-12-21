@@ -409,7 +409,7 @@
             pkinds = dict([(pname(r), 'Usenet indexer') for r in (mylar.CONFIG.EXTRA_NEWZNABS or [])] +
                           [(pname(r), 'Torrent indexer') for r in (mylar.CONFIG.EXTRA_TORZNABS or [])] +
                           [('DDL(GetComics)', 'Direct download'), ('DDL(Internet Archive)', 'Direct download'), ('DDL(External)', 'Direct download'), ('Experimental', 'Usenet, experimental'),
-                           ('AirDCPP', 'AirDC++'), ('32p', 'Torrent')])
+                           ('AirDCPP', 'AirDC++'), ('Soulseek', 'Soulseek, through slskd'), ('32p', 'Torrent')])
             if ia_follows_gc:
                 pkinds['DDL(GetComics)'] = 'Direct download, with the Internet Archive just before or after it as Download sources orders them'
             # a kind of search that's on but has nothing to search, so the order shows why it's missing
@@ -423,6 +423,8 @@
                 ogaps.append('Newznab is on, but no indexer is turned on with an address.')
             if C.ENABLE_DDL and not (C.ENABLE_GETCOMICS or C.ENABLE_ARCHIVEORG or C.ENABLE_EXTERNAL_SERVER):
                 ogaps.append('Direct downloads are on, but no site is.')
+            if C.ENABLE_SLSKD and not re.sub(r'^\w+://', '', str(C.SLSKD_HOST or '').strip()).strip('/'):
+                ogaps.append('Soulseek is on, but slskd has no address.')
         %>
         <section class="set-group" aria-labelledby="sg-order">
             <div class="set-group-head"><h2 id="sg-order">Search order</h2></div>
@@ -631,6 +633,20 @@
                     airdcppv = 'Last tested with AirDC++ %s' % mylar.CONFIG.AIRDCPP_VERSION if mylar.CONFIG.AIRDCPP_VERSION is not None else ''
                 %>
                 ${tester('test_airdcpp', 'Test AirDC++', 'airdcpp_statusicon', 'airdcppstatus', note='<div id="airdcppversion" class="set-test-note"><span>%s</span></div>' % airdcppv)}
+            </div>
+        </section>
+
+        <section class="set-group" aria-labelledby="sg-slskd">
+            <div class="set-group-head"><h2 id="sg-slskd">Soulseek</h2></div>
+            ${toggle('enable_slskd', 'Search Soulseek through slskd', config['enable_slskd'], id='enable_slskd', help='Searches the Soulseek network with your slskd client and queues a matching file there. Issuarr only follows and files the downloads it queued itself.')}
+            <div class="set-sub" id="slskd_options">
+                ${field('slskd_host', 'Address', config['slskd_host'], id='slskd_host', placeholder='http://localhost:5030')}
+                ${field('slskd_apikey', 'API key', config['slskd_apikey'], id='slskd_apikey', type='secret', help='An API key from slskd\'s settings (web > authentication > api_keys) with read and write access.')}
+                ${field('slskd_download_dir', 'slskd download folder, as Issuarr sees it', config['slskd_download_dir'], id='slskd_download_dir', placeholder='/downloads/slskd', help='Where slskd saves finished files, from Issuarr\'s side. When the two programs see it under different paths, such as /app/downloads in slskd and /downloads/slskd in Issuarr, enter Issuarr\'s path.')}
+                <%
+                    slskdv = 'Last tested with slskd %s' % mylar.CONFIG.SLSKD_VERSION if mylar.CONFIG.SLSKD_VERSION else ''
+                %>
+                ${tester('test_slskd', 'Test slskd', 'slskd_statusicon', 'slskdstatus', note='<div id="slskdversion" class="set-test-note"><span>%s</span></div>' % slskdv)}
             </div>
         </section>
 
@@ -1299,6 +1315,26 @@ else
 {
     $("#airdcpp_options").hide();
 }
+
+if ($("#enable_slskd").is(":checked"))
+{
+    $("#slskd_options").show();
+}
+else
+{
+    $("#slskd_options").hide();
+}
+
+$("#enable_slskd").click(function(){
+    if ($("#enable_slskd").is(":checked"))
+    {
+        $("#slskd_options").slideDown();
+    }
+    else
+    {
+        $("#slskd_options").slideUp();
+    }
+});
 
 function airdcppfolder(){
     if ($("#airdcpp_folder_mode").val() == 'airdcpp')
@@ -2152,6 +2188,28 @@ $("#enable_airdcpp").click(function(){
                                 imagechk.style.visibility = "visible";
                                 $('#ajaxMsg').addClass('error').fadeIn().delay(3000).fadeOut();
                             }
+                    });
+                });
+
+                $('#test_slskd').click(function () {
+                    var imagechk = document.getElementById("slskd_statusicon");
+                    $.get("SLSKDtest",
+                        { slskdhost: document.getElementById("slskd_host").value, slskdapikey: document.getElementById("slskd_apikey").value },
+                        function(data){
+                            if (data.error != undefined) {
+                                alert(data.error);
+                                return;
+                            }
+                            var obj = JSON.parse(data);
+                            $('#slskdstatus').val(obj['message']);
+                            if (obj['version']) {
+                                $('#slskdversion span').text('slskd version: ' + obj['version']);
+                            }
+                            $('#ajaxMsg').removeClass();
+                            $('#ajaxMsg').html("<div class='msg'><span class='ui-icon ui-icon-check'></span>"+obj['message']+"</div>");
+                            imagechk.src = obj['status'] ? "images/success.png" : "images/x_red.png";
+                            imagechk.style.visibility = "visible";
+                            $('#ajaxMsg').addClass(obj['status'] ? 'success' : 'error').fadeIn().delay(3000).fadeOut();
                     });
                 });
 

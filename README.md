@@ -208,6 +208,7 @@ Issuarr marks the missing issues of new series *Wanted* and starts searching. Wa
 - [Installing on Unraid](docs/UNRAID.md): the Unraid template, paths and switching from Mylar3.
 - [Using JDownloader 2](docs/JDOWNLOADER2.md) for direct-download mirror links.
 - [Using AirDC++](docs/AIRDCPP.md) to grab from Direct Connect hubs, including when AirDC++ sees folders under different paths, and grabbing other wanted issues from the same folder.
+- [Using Soulseek](docs/SOULSEEK.md) to search the Soulseek network through slskd and file what it downloads.
 - [Troubleshooting](docs/TROUBLESHOOTING.md): database locking, tagging failures, moved libraries.
 - [docs/API.md](docs/API.md) for the web API.
 

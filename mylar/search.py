@@ -34,7 +34,7 @@ from mylar import (
     downloaders,
 )
 from mylar.downloaders import external_server as exs
-from mylar.downloaders import airdcpp, airdcpp_pack
+from mylar.downloaders import airdcpp, airdcpp_pack, slskd
 from mylar import archiveorg, ddlsources
 
 import feedparser
@@ -283,6 +283,12 @@ def search_init(
                         searchprov['DDL(External)'] = ({'id': 201, 'type': 'DDL(External)', 'lastrun': 0, 'active': True, 'hits': 0})
                     else:
                         searchprov['DDL(External)']['active'] = True
+                elif prov_order[prov_count] == slskd.SITE and not provider_blocked and slskd.SITE not in checked_once:
+                    if slskd.SITE not in searchprov.keys():
+                        searchprov[slskd.SITE] = ({'id': 204, 'type': 'soulseek', 'lastrun': 0, 'active': True, 'hits': 0})
+                    else:
+                        searchprov[slskd.SITE]['active'] = True
+                        searchprov[slskd.SITE]['type'] = 'soulseek'
                 elif prov_order[prov_count] == '32p' and not provider_blocked:
                     searchprov['32P'] = ({'type': 'torrent', 'lastrun': 0, 'active': True, 'hits': 0})
                 elif prov_order[prov_count].lower() == 'experimental' and not provider_blocked and 'experimental' not in checked_once:
@@ -454,6 +460,7 @@ def search_init(
                           'DDL(GetComics)',
                           archiveorg.SITE,
                           'DDL(External)',
+                          slskd.SITE,
                           'Public Torrents',
                           'experimental',
                       ):
@@ -645,6 +652,14 @@ def provider_order(initial_run=False):
        ]
     ):
         ddlprovider.append('AirDCPP')
+        ddls+=1
+    if all(
+       [
+            slskd.enabled(),
+            not helpers.block_provider_check(slskd.SITE),
+       ]
+    ):
+        ddlprovider.append(slskd.SITE)
         ddls+=1
 
     if initial_run:
@@ -893,7 +908,7 @@ def NZB_SEARCH(
     while findloop < findcount:
         logger.fdebug('findloop: %s / findcount: %s' % (findloop, findcount))
         comsrc = comsearch
-        if any([nzbprov == 'Public Torrents', 'DDL' in nzbprov, nzbprov == 'experimental']):
+        if any([nzbprov == 'Public Torrents', 'DDL' in nzbprov, nzbprov == 'experimental', nzbprov == slskd.SITE]):
             # DDL iteration is handled in it's own module as is experimental.
             findloop = 99
 
@@ -989,8 +1004,8 @@ def NZB_SEARCH(
                 verified_matches = b.ddl_search(is_info=is_info)
             #logger.fdebug('bb returned from %s: %s' % (nzbprov, verified_matches))
 
-        elif RSS == "yes" and nzbprov == archiveorg.SITE:
-            # no feed to read: the Internet Archive is only searched
+        elif RSS == "yes" and nzbprov in (archiveorg.SITE, slskd.SITE):
+            # no feed to read: the Internet Archive and Soulseek are only searched
             verified_matches = 'no results'
         elif RSS == "yes" and 'DDL(External)' not in nzbprov:
             if 'DDL(GetComics)' in nzbprov:
@@ -1089,6 +1104,11 @@ def NZB_SEARCH(
                              'issue': isssearch,
                              'year': comyear}
                     b = downloaders.airdcpp.AirDCPP(query=fline, provider_stat=provider_stat)
+                    verified_matches = b.search(is_info=is_info)
+                elif provider_stat['type'] == 'soulseek':
+                    findurl = None
+                    b = slskd.Slskd(query={'comicname': findcomic, 'issue': isssearch, 'year': comyear},
+                                    provider_stat=provider_stat)
                     verified_matches = b.search(is_info=is_info)
                 else:
                     logger.warn(
@@ -2917,7 +2937,7 @@ def nzbname_create(provider, title=None, info=None):
         nzbname = re.sub(r'[\,\:\?\']', '', nzbname)
         if nzbname.lower().endswith('.torrent'):
             nzbname = re.sub('.torrent', '', nzbname)
-    elif provider == 'airdcpp':
+    elif provider in ('airdcpp', slskd.SITE):
         nzbname = re.sub(r'\s{2,}', ' ', helpers.filesafe(title)).strip()
         nzbname = re.sub(" ", ".", nzbname)
         nzbname = re.sub(r'\&amp;|(amp;)|amp;|\&', 'and', title)
@@ -3095,6 +3115,7 @@ def searcher(
                 'DDL' not in nzbprov,
                 nzbprov != 'AirDCPP',
                 nzbprov != 'airdcpp',
+                nzbprov != slskd.SITE,
             ]
     ):
 
@@ -3456,6 +3477,14 @@ def searcher(
             return "ddl-fail"
 
         sent_to = "is downloading it directly via %s" % tnzbprov
+
+    elif nzbprov == slskd.SITE:
+        tid = slskd.grab(comicinfo, IssueID, IssueArcID, ComicID, nzbid, link=link)
+        if tid is None:
+            logger.info('[%s] slskd didn\'t queue %s.' % (nzbprov, nzbname))
+            return "ddl-fail"
+        downloadqueue.record_job(IssueID, IssueArcID, ComicID, 'slskd', tid, nzbname)
+        sent_to = "has queued it at slskd (Soulseek)"
 
     elif mylar.USE_BLACKHOLE and all(
         [nzbprov != '32P', nzbprov != 'WWT', nzbprov != 'DEM', provider_stat['type'] != 'torznab']
@@ -4302,6 +4331,9 @@ def generate_id(nzbprov, link, comicname):
             nzbid = re.sub('id=', '', idtmp[:idpos]).strip()
     elif nzbprov == 'AirDCPP' or nzbprov == 'airdcpp':
         # For AirDCPP, the link is the ID (TTH hash)
+        nzbid = link
+    elif nzbprov == 'soulseek':
+        # the link is already the id of that file from that peer
         nzbid = link
     return nzbid
 
