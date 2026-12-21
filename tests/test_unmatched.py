@@ -216,3 +216,36 @@ def test_the_series_page_lists_files_that_are_not_its_own(lib, monkeypatch):
     assert rows['The Avengers 268 (1986).cbz']['series'] == {'id': '2128', 'name': 'The Avengers', 'year': '1963', 'number': '268'}
     loose = rows['Avengers Sketchbook.cbz']
     assert loose['series'] is None and loose['sub'] == 'Extras' and loose['note'] == 'May be another volume.'
+
+
+def test_adopting_a_folder_keeps_files_and_points_the_series_at_it(matchable):
+    db, paths, root, _ = matchable
+    folder = str(root / 'Image' / 'Spawn')
+    p = unmatched.adopt_plan(folder, '500')
+    assert p['ok'] and p['dest'] == folder and p['files'] == 2 and p['old_issues'] == 0
+    res = unmatched.adopt_folder(folder, '500')
+    assert res['ok'] and res['tied'] == 1 and res['left'] == 1
+    assert db.conn.execute("SELECT ComicLocation FROM comics WHERE ComicID='500'").fetchone()[0] == folder
+    assert os.path.exists(paths['loose']) and os.path.exists(paths['loose2'])
+    assert not os.path.exists(root / 'Image' / 'Spawn (1992)')
+
+
+def test_adopting_warns_about_issue_files_in_the_old_folder(matchable):
+    _, paths, root, _ = matchable
+    p = unmatched.adopt_plan(str(root / 'Image' / 'Spawn'), '7084')
+    assert p['ok'] and p['old_issues'] == 1 and p['old'] == str(root / 'Marvel' / 'Avengers (1998)')
+
+
+def test_a_series_cannot_adopt_a_work_folder_its_own_folder_or_the_library(matchable):
+    _, _, root, _ = matchable
+    assert 'work folder' in unmatched.adopt_plan(str(root / '_Unsorted'), '500')['note']
+    assert unmatched.adopt_plan(str(root / 'Marvel' / 'Avengers (1998)'), '7084')['same']
+    assert not unmatched.adopt_plan(str(root), '500')['ok']
+
+
+def test_adopting_names_other_series_sharing_the_folder(matchable):
+    db, _, root, _ = matchable
+    folder = str(root / 'Image' / 'Spawn')
+    db.conn.execute('INSERT INTO comics VALUES (?, ?, ?, ?)', ['501', 'Spawn Annual', '1999', folder])
+    p = unmatched.adopt_plan(folder, '500')
+    assert [s['id'] for s in p['shared']] == ['501']
