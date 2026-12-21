@@ -6,6 +6,7 @@ Releases come from the `main` branch and are the `latest` Docker image. Changes 
 
 ## Unreleased (on dev)
 
+- [fix] AirDC++ now searches each issue once. Before, an issue with a one- or two-digit number ran the same hub searches two or three times in a row, adding several minutes per issue. ([`9310d41`](https://github.com/issuarr/issuarr/commit/9310d41))
 - [feat] Soulseek can be a search provider, through the slskd client (issue #288). Turn it on in Settings > Search providers > Soulseek with slskd's address, an API key and where its download folder is from Issuarr's side, and use Test slskd. A match is queued at slskd and the issue is marked Snatched; Downloads > Queue shows its progress, and the finished file is filed like any other download. If slskd gives up on it, the issue goes back to Wanted. Downloads you start in slskd yourself are left alone. See the new Soulseek guide. ([`119fc66`](https://github.com/issuarr/issuarr/commit/119fc66))
 - [feat] Library check can now act on several files at once: tick the files, or use Select all, and choose Download again, Remove, Unwrap or Repack to .cbz. Files a choice doesn't apply to, such as a file not matched to an issue, are left as they are and counted in the message. ([`3c5ec6c`](https://github.com/issuarr/issuarr/commit/3c5ec6c))
 - [fix] Testing the SABnzbd connection now works with SABnzbd-compatible downloaders like nzbfast, which don't send the API key back. Before, a correct key showed "Invalid API Key provided" (issue #284). ([`9c64b81`](https://github.com/issuarr/issuarr/commit/9c64b81))
