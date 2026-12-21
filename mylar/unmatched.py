@@ -337,6 +337,65 @@ def match_folder(folder, comicid):
     return {'ok': True, 'moved': len(moved), 'tied': n_tied, 'left': left, 'note': note}
 
 
+def _old_issue_files(comic):
+    """How many of the series' issue files sit in its current folder (or its second-library copy)."""
+    from mylar import matching
+    dirs = [d for d in (_norm(x) for x in matching.series_dirs(comic)) if d and os.path.isdir(d)]
+    if not dirs:
+        return 0
+    myDB = db.DBConnection()
+    names = set()
+    for table in ('issues', 'annuals'):
+        for r in myDB.select("SELECT Location FROM %s WHERE ComicID=? AND Location IS NOT NULL AND Location != ''" % table, [comic['ComicID']]):
+            names.add(r['Location'])
+    return sum(1 for n in names if any(os.path.isfile(os.path.join(d, n)) for d in dirs))
+
+
+def adopt_plan(folder, comicid):
+    """What making this folder the series' folder does: nothing moves or is renamed; the series'
+    folder on record changes to this one, which is then rechecked. Says how many of the series'
+    issue files are in the folder it has now, since those stop counting once it switches."""
+    comic = _comic(comicid)
+    if comic is None:
+        return {'ok': False, 'note': 'That series isn\'t on your watchlist.'}
+    folder = _norm(folder)
+    if not folder or not os.path.isdir(folder):
+        return {'ok': False, 'note': 'That folder doesn\'t exist any more.'}
+    tops = roots()
+    if _root_of(folder, tops) is None or folder in tops:
+        return {'ok': False, 'note': 'Only a folder inside your library can be a series folder.'}
+    if _work_place(folder):
+        return {'ok': False, 'note': '%s is a work folder. A series can\'t use it as its folder.' % folder}
+    old = _norm(comic['ComicLocation'])
+    if old == folder:
+        return {'ok': False, 'same': True, 'note': 'This is already %s\'s folder.' % comic['ComicName']}
+    here = [f['path'] for f in files(force=True) if f['folder'] == folder]
+    shared = [s for s in _owners(db.DBConnection()).get(folder, []) if str(s['id']) != str(comicid)]
+    return {'ok': True, 'comicid': comic['ComicID'], 'series': comic['ComicName'], 'year': comic['ComicYear'],
+            'dest': folder, 'old': old, 'old_issues': _old_issue_files(comic) if old else 0,
+            'files': len(here), 'shared': shared}
+
+
+def adopt_folder(folder, comicid):
+    """Make this folder the series' folder, leaving every file where it is with its name, then
+    recheck the series so the files here are tied to their issues. New downloads file here too."""
+    from mylar import matching
+    p = adopt_plan(folder, comicid)
+    if not p['ok']:
+        return p
+    db.DBConnection().action('UPDATE comics SET ComicLocation=? WHERE ComicID=?', [p['dest'], p['comicid']])
+    logger.info('[UNMATCHED] Series folder for %s (%s) changed from %s to %s.' % (p['series'], p['year'], p['old'], p['dest']))
+    matching._rescan(p['comicid'])
+    forget()
+    left = len([f for f in files(force=True) if f['folder'] == p['dest']])
+    n_tied = max(0, p['files'] - left)
+    note = '%s now uses %s as its folder. %s of %s file%s here now count as its issues.' % (
+        p['series'], p['dest'], n_tied, p['files'], '' if p['files'] == 1 else 's')
+    if left:
+        note += ' %s still unmatched; match them one by one.' % left
+    return {'ok': True, 'tied': n_tied, 'left': left, 'note': note}
+
+
 def series_others(comicid):
     """Files in a series' folder that aren't its own issues: those another series in the same
     folder counts as its own, and those no issue points to. For the series page."""
