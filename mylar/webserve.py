@@ -8283,6 +8283,10 @@ class WebInterface(object):
                     "airdcpp_folder_packs": helpers.checked(mylar.CONFIG.AIRDCPP_FOLDER_PACKS),
                     "airdcpp_announce_hub": mylar.CONFIG.AIRDCPP_ANNOUNCE_HUB,
                     "airdcpp_announce_bots": mylar.CONFIG.AIRDCPP_ANNOUNCE_BOTS,
+                    "enable_slskd": helpers.checked(mylar.CONFIG.ENABLE_SLSKD),
+                    "slskd_host": mylar.CONFIG.SLSKD_HOST,
+                    "slskd_apikey": mylar.CONFIG.SLSKD_APIKEY,
+                    "slskd_download_dir": mylar.CONFIG.SLSKD_DOWNLOAD_DIR,
                     "ddl_prefer_upscaled": helpers.checked(mylar.CONFIG.DDL_PREFER_UPSCALED),
                     "ddl_main_large_last": helpers.checked(mylar.CONFIG.DDL_MAIN_LARGE_LAST),
                     "ddl_main_large_mb": mylar.CONFIG.DDL_MAIN_LARGE_MB,
@@ -8811,7 +8815,7 @@ class WebInterface(object):
                            'prowl_enabled', 'prowl_onsnatch', 'pushover_enabled', 'pushover_onsnatch', 'pushover_image', 'mattermost_enabled', 'mattermost_onsnatch', 'boxcar_enabled',
                            'boxcar_onsnatch', 'pushbullet_enabled', 'pushbullet_onsnatch', 'telegram_enabled', 'telegram_onsnatch', 'telegram_image', 'discord_enabled', 'discord_onsnatch', 'slack_enabled', 'slack_onsnatch',
                            'email_enabled', 'email_enc', 'email_ongrab', 'email_onpost', 'gotify_enabled', 'gotify_onsnatch', 'ntfy_enabled', 'ntfy_onsnatch', 'webhook_enabled', 'webhook_onsnatch', 'opds_enable', 'opds_authentication', 'opds_metainfo', 'enable_ddl',
-                           'enable_getcomics', 'enable_flaresolverr', 'enable_airdcpp', 'airdcpp_folder_packs', 'jd2_enable', 'enable_external_server', 'ddl_prefer_upscaled', 'ddl_main_large_last', 'deluge_pause',
+                           'enable_getcomics', 'enable_flaresolverr', 'enable_airdcpp', 'airdcpp_folder_packs', 'enable_slskd', 'jd2_enable', 'enable_external_server', 'ddl_prefer_upscaled', 'ddl_main_large_last', 'deluge_pause',
                            'custom_css_enabled', 'prowlarr_sync'] #enable_public
 
         for checked_config in checked_configs:
@@ -9232,6 +9236,21 @@ class WebInterface(object):
                     {"status": False, "message": "Error parsing AirDC++ response.", "version": str(version)})
 
     AirDCPPtest.exposed = True
+
+    def SLSKDtest(self, slskdhost=None, slskdapikey=None):
+        from mylar.downloaders import slskd
+        host = mylar.CONFIG.SLSKD_HOST if slskdhost is None else slskdhost
+        apikey = mylar.CONFIG.SLSKD_APIKEY if slskdapikey is None else slskdapikey
+        if not (host or '').strip():
+            return json.dumps({'status': False, 'message': 'Enter slskd\'s address first.', 'version': None})
+        ok, message, version = slskd.test(host, apikey)
+        logger.info('[SLSKD] Test: %s' % message)
+        if ok and version:
+            mylar.CONFIG.SLSKD_VERSION = version
+            mylar.CONFIG.writeconfig(values={'slskd_version': version})
+        return json.dumps({'status': ok, 'message': message, 'version': version})
+
+    SLSKDtest.exposed = True
 
     def NZBGet_test(self, nzbhost=None, nzbport=None, nzbusername=None, nzbpassword=None, nzbsub=None):
         if any([nzbhost is None, nzbhost == 'None']):

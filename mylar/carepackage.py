@@ -118,6 +118,7 @@ class carePackage(object):
                             ('DDL', 'external_apikey'),
                             ('DCPP', 'airdcpp_username'),
                             ('DCPP', 'airdcpp_password'),
+                            ('Soulseek', 'slskd_apikey'),
                             ('SLACK', 'slack_webhook_url'),
                             ('MATTERMOST', 'mattermost_webhook_url')
                             }
@@ -148,7 +149,9 @@ class carePackage(object):
                             ('DCPP', 'airdcpp_remote_dir'),
                             ('DCPP', 'airdcpp_hubs'),
                             ('DCPP', 'airdcpp_announce_hub'),
-                            ('DCPP', 'airdcpp_announce_bots')
+                            ('DCPP', 'airdcpp_announce_bots'),
+                            ('Soulseek', 'slskd_host'),
+                            ('Soulseek', 'slskd_download_dir')
                              }
 
     def loaders(self):

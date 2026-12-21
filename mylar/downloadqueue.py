@@ -377,7 +377,7 @@ CLOUD_LINKS = ('GC-Mega', 'GC-Media', 'GC-Pixel')
 
 CLIENT_NAMES = {'sabnzbd': 'SABnzbd', 'nzbget': 'NZBGet', 'qbittorrent': 'qBittorrent', 'deluge': 'Deluge',
                 'transmission': 'Transmission', 'rtorrent': 'rTorrent', 'utorrent': 'uTorrent',
-                'watchdir': 'Watch folder', 'blackhole': 'Blackhole folder'}
+                'watchdir': 'Watch folder', 'blackhole': 'Blackhole folder', 'slskd': 'slskd'}
 
 
 def record_job(issueid, issuearcid, comicid, client, jobid, name=None):
@@ -640,6 +640,9 @@ def _utorrent(hashes):
     return out
 
 
+# clients whose live status is keyed by their own name rather than as a torrent hash
+OWN_KIND = ('sabnzbd', 'nzbget', 'slskd')
+
 TORRENT_FETCHERS = (('USE_QBITTORRENT', _qbittorrent), ('USE_DELUGE', _deluge), ('USE_TRANSMISSION', _transmission),
                     ('USE_RTORRENT', _rtorrent), ('USE_UTORRENT', _utorrent))
 
@@ -654,6 +657,9 @@ def _fetch_all(hashes):
         fetchers.append(('sabnzbd', _sab, ()))
     if mylar.USE_NZBGET and mylar.CONFIG.NZBGET_HOST:
         fetchers.append(('nzbget', _nzbget, ()))
+    from mylar.downloaders import slskd
+    if slskd.enabled():
+        fetchers.append(('slskd', slskd.queue_status, ()))
     if hashes and getattr(mylar.CONFIG, 'ENABLE_TORRENTS', True):
         for flag, fn in TORRENT_FETCHERS:
             if getattr(mylar, flag, False):
@@ -770,7 +776,7 @@ def build(myDB, active=None, rate=None):
     waiting = client_snatches(myDB)
     jobs = _latest_jobs(myDB)
     hashes = [jobs[str(w['issueid'])]['id'] for w in waiting
-              if str(w['issueid']) in jobs and jobs[str(w['issueid'])]['client'] not in ('sabnzbd', 'nzbget')]
+              if str(w['issueid']) in jobs and jobs[str(w['issueid'])]['client'] not in OWN_KIND]
     live = client_status(hashes) if waiting else {}
     by_name = {}
     for (kind, k), v in live.items():
@@ -788,7 +794,7 @@ def build(myDB, active=None, rate=None):
         job = jobs.get(iid)
         info = None
         if job:
-            kind = job['client'] if job['client'] in ('sabnzbd', 'nzbget') else 'torrent'
+            kind = job['client'] if job['client'] in OWN_KIND else 'torrent'
             info = live.get((kind, job['id'].lower()))
         if info is None:
             for n in names.get(re.sub('^S', '', iid), []) + ([job['name']] if job else []):

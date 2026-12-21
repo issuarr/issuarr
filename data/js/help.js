@@ -107,7 +107,7 @@
     config: ['Settings', [
       'Each section in the sidebar is one page of settings. Nothing changes until you save, and the save bar says when you have unsaved changes.',
       'Download clients, search providers and ComicVine need their keys or addresses before searching works.',
-      'Setting up JDownloader 2 or AirDC++? See the <a href="' + SITE + 'JDOWNLOADER2/" target="_blank" rel="noopener">JDownloader 2</a> and <a href="' + SITE + 'AIRDCPP/" target="_blank" rel="noopener">AirDC++</a> guides.'
+      'Setting up JDownloader 2, AirDC++ or Soulseek? See the <a href="' + SITE + 'JDOWNLOADER2/" target="_blank" rel="noopener">JDownloader 2</a>, <a href="' + SITE + 'AIRDCPP/" target="_blank" rel="noopener">AirDC++</a> and <a href="' + SITE + 'SOULSEEK/" target="_blank" rel="noopener">Soulseek</a> guides.'
     ]],
     searchit: ['Search results', [
       'Series on ComicVine that match your search. Add one and Issuarr starts following it and loads its issues.'

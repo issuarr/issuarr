@@ -62,3 +62,11 @@ def test_a_provider_turned_on_later_joins_the_end(monkeypatch):
 def test_the_internet_archive_follows_getcomics(monkeypatch):
     assert order(monkeypatch, ENABLE_DDL=True, ENABLE_GETCOMICS=True, ENABLE_ARCHIVEORG=True) == ['DDL(GetComics)', 'DDL(Internet Archive)']
     assert order(monkeypatch, ENABLE_DDL=False, ENABLE_ARCHIVEORG=True) == []
+
+
+@pytest.mark.unit
+def test_soulseek_needs_an_address(monkeypatch):
+    nz = [('DOGnzb', 'https://api.dognzb.cr', '1', 'key', '', '1', 2)]
+    assert order(monkeypatch, PROVIDER_ORDER='0, DOGnzb', NEWZNAB=True, EXTRA_NEWZNABS=nz,
+                 ENABLE_SLSKD=True, SLSKD_HOST='http://slskd:5030') == ['DOGnzb', 'Soulseek']
+    assert order(monkeypatch, NEWZNAB=True, EXTRA_NEWZNABS=nz, ENABLE_SLSKD=True, SLSKD_HOST='') == ['DOGnzb']
