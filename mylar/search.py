@@ -461,6 +461,7 @@ def search_init(
                           archiveorg.SITE,
                           'DDL(External)',
                           slskd.SITE,
+                          'airdcpp',
                           'Public Torrents',
                           'experimental',
                       ):
