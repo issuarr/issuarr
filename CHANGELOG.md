@@ -6,6 +6,7 @@ Releases come from the `main` branch and are the `latest` Docker image. Changes 
 
 ## Unreleased (on dev)
 
+- [feat] Library > Unmatched: Match folder to series now also offers Use this folder as the series folder. The series uses the folder you're looking at from then on, new downloads of it are filed there, and no file is moved or renamed; the series is rechecked so the files count as its issues. The confirmation shows the series and the folder, and warns when the series' old folder still holds issue files (issue #289). ([`e2f7772`](https://github.com/issuarr/issuarr/commit/e2f7772))
 - [feat] Library check can now act on several files at once: tick the files, or use Select all, and choose Download again, Remove, Unwrap or Repack to .cbz. Files a choice doesn't apply to, such as a file not matched to an issue, are left as they are and counted in the message. ([`3c5ec6c`](https://github.com/issuarr/issuarr/commit/3c5ec6c))
 - [fix] Testing the SABnzbd connection now works with SABnzbd-compatible downloaders like nzbfast, which don't send the API key back. Before, a correct key showed "Invalid API Key provided" (issue #284). ([`9c64b81`](https://github.com/issuarr/issuarr/commit/9c64b81))
 - [fix] "Want and search missing" on a story arc now marks the arc's issues as Wanted in your library, so they show on the Wanted page and stay Wanted after "Match with library". Before, only the arc's own list changed and the issues stayed Skipped. ([`6a5a52b`](https://github.com/issuarr/issuarr/commit/6a5a52b))
