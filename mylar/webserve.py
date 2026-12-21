@@ -5349,6 +5349,15 @@ class WebInterface(object):
         return self._attention_json(unmatched.match_folder(folder, comicid))
     unmatched_match_folder.exposed = True
 
+    def unmatched_adopt_plan(self, folder, comicid):
+        return self._attention_json(unmatched.adopt_plan(folder, comicid))
+    unmatched_adopt_plan.exposed = True
+
+    def unmatched_adopt_folder(self, folder, comicid):
+        self._attention_post()
+        return self._attention_json(unmatched.adopt_folder(folder, comicid))
+    unmatched_adopt_folder.exposed = True
+
     def series_other_files(self, comicid):
         return self._attention_json(unmatched.series_others(comicid))
     series_other_files.exposed = True

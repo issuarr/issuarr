@@ -213,35 +213,61 @@
       .then(function () { busy(false); });
   }
 
+  function failNote(note) {
+    return '<p class="match-none">' + esc(note) + '</p><div class="match-do"><button type="button" class="btn btn-sm" data-um-back>Another series</button></div>';
+  }
+
+  function moveHtml(p, s) {
+    var lines = [];
+    if (p.move.length) lines.push('<b>' + p.move.length + (p.move.length === 1 ? ' file moves' : ' files move') + '</b> into ' + esc(p.dest) + ', keeping ' + (p.move.length === 1 ? 'its name' : 'their names') + '.');
+    if (p.stay.length) lines.push(p.stay.length + (p.stay.length === 1 ? ' file is' : ' files are') + ' already in the series\' folder and ' + (p.stay.length === 1 ? 'stays' : 'stay') + ' put.');
+    p.blocked.forEach(function (b) { lines.push('<span class="match-none">' + esc(b.path.split(/[\\/]/).pop()) + ': ' + esc(b.note) + '</span>'); });
+    var can = p.move.length + p.stay.length > 0 && !(dlg.mode === 'file' && p.blocked.length);
+    var what = dlg.mode === 'file' ? 'Match' : 'Match folder';
+    return '<p>' + esc(dlg.mode === 'file' ? dlg.file.name + ' becomes the issue you picked of ' + label(s) + '.' : 'These files go to ' + label(s) + '.') + '</p>' +
+      '<ul>' + lines.map(function (l) { return '<li>' + l + '</li>'; }).join('') + '</ul>' +
+      '<div class="match-do"><button type="button" class="btn btn-sm btn-primary" data-um-go' + (can ? '' : ' disabled') + '>' +
+      (p.move.length ? 'Move ' + p.move.length + ' and ' + what.toLowerCase() : what) + '</button>' +
+      '<button type="button" class="btn btn-sm btn-ghost" data-um-back>Another series</button></div>';
+  }
+
+  function adoptHtml(a, s, alone) {
+    var lines = ['<b>' + esc(label(s)) + '</b> uses <b>' + esc(a.dest) + '</b> as its folder from now on. New downloads of it are filed here.',
+                 'No file moves or is renamed. The series is rechecked, so the files here are tied to the issues their names say.'];
+    if (a.old) lines.push('Its folder until now: ' + esc(a.old) + '.');
+    if (a.old_issues) lines.push('<span class="match-none"><b>' + a.old_issues + (a.old_issues === 1 ? ' issue file is' : ' issue files are') + ' in that folder now.</b> ' +
+      (a.old_issues === 1 ? 'It stops' : 'They stop') + ' counting as owned and ' + (a.old_issues === 1 ? 'shows' : 'show') + ' up under Unmatched, unless you move ' + (a.old_issues === 1 ? 'it' : 'them') + ' here.</span>');
+    if (a.shared && a.shared.length) lines.push('This folder is also the folder of ' + a.shared.map(function (x) { return esc(x.name) + (x.year ? ' (' + esc(x.year) + ')' : ''); }).join(' and ') + '.');
+    return (alone ? '' : '<p class="match-h">Or keep the files where they are</p>') +
+      '<ul>' + lines.map(function (l) { return '<li>' + l + '</li>'; }).join('') + '</ul>' +
+      '<div class="match-do"><button type="button" class="btn btn-sm' + (alone ? ' btn-primary' : '') + '" data-um-adopt>Use this folder as the series folder</button>' +
+      (alone ? '<button type="button" class="btn btn-sm btn-ghost" data-um-back>Another series</button>' : '') + '</div>';
+  }
+
   function confirmStep() {
     var s = dlg.series;
     var q = 'unmatched_plan?comicid=' + encodeURIComponent(s.comicid) +
       (dlg.mode === 'file' ? '&path=' + encodeURIComponent(dlg.file.path) : '&folder=' + encodeURIComponent(st.data.folder));
+    var adopt = dlg.mode === 'folder'
+      ? get('unmatched_adopt_plan?comicid=' + encodeURIComponent(s.comicid) + '&folder=' + encodeURIComponent(st.data.folder)).catch(function () { return null; })
+      : Promise.resolve(null);
     busy(true);
-    get(q)
-      .then(function (p) {
-        if (!p.ok) { body().innerHTML = '<p class="match-none">' + esc(p.note) + '</p><div class="match-do"><button type="button" class="btn btn-sm" data-um-back>Another series</button></div>'; return; }
-        var lines = [];
-        if (p.move.length) lines.push('<b>' + p.move.length + (p.move.length === 1 ? ' file moves' : ' files move') + '</b> into ' + esc(p.dest) + ', keeping ' + (p.move.length === 1 ? 'its name' : 'their names') + '.');
-        if (p.stay.length) lines.push(p.stay.length + (p.stay.length === 1 ? ' file is' : ' files are') + ' already in the series\' folder and ' + (p.stay.length === 1 ? 'stays' : 'stay') + ' put.');
-        p.blocked.forEach(function (b) { lines.push('<span class="match-none">' + esc(b.path.split(/[\\/]/).pop()) + ': ' + esc(b.note) + '</span>'); });
-        var can = p.move.length + p.stay.length > 0 && !(dlg.mode === 'file' && p.blocked.length);
-        var what = dlg.mode === 'file' ? 'Match' : 'Match folder';
-        body().innerHTML = '<p>' + esc(dlg.mode === 'file' ? dlg.file.name + ' becomes the issue you picked of ' + label(s) + '.' : 'These files go to ' + label(s) + '.') + '</p>' +
-          '<ul>' + lines.map(function (l) { return '<li>' + l + '</li>'; }).join('') + '</ul>' +
-          '<div class="match-do"><button type="button" class="btn btn-sm btn-primary" data-um-go' + (can ? '' : ' disabled') + '>' +
-          (p.move.length ? 'Move ' + p.move.length + ' and ' + what.toLowerCase() : what) + '</button>' +
-          '<button type="button" class="btn btn-sm btn-ghost" data-um-back>Another series</button></div>';
+    Promise.all([get(q), adopt])
+      .then(function (r) {
+        var p = r[0], a = r[1] && r[1].ok ? r[1] : null;
+        if (!p.ok) { body().innerHTML = a ? '<p class="match-none">' + esc(p.note) + '</p>' + adoptHtml(a, s, true) : failNote(p.note); return; }
+        body().innerHTML = moveHtml(p, s) + (a ? adoptHtml(a, s, false) : '');
       })
       .catch(function () { body().innerHTML = '<p class="match-none">Couldn\'t work out what would move. Check the log.</p>'; })
       .then(function () { busy(false); });
   }
 
-  function go(btn) {
+  function go(btn, adopt) {
     btn.disabled = true;
     busy(true);
     var s = dlg.series;
-    var req = dlg.mode === 'file'
+    var req = adopt ? post('unmatched_adopt_folder', { folder: st.data.folder, comicid: s.comicid })
+      : dlg.mode === 'file'
       ? post('unmatched_match_file', { path: dlg.file.path, comicid: s.comicid, issueid: dlg.issueid })
       : post('unmatched_match_folder', { folder: st.data.folder, comicid: s.comicid });
     req.then(function (d) {
@@ -273,7 +299,9 @@
     if (t.closest('[data-um-issue]')) { dlg.issueid = $('um-issue').value; confirmStep(); return; }
     if (t.closest('[data-um-back]')) { openPick(dlg.mode, dlg.file); return; }
     var g = t.closest('[data-um-go]');
-    if (g) go(g);
+    if (g) { go(g); return; }
+    var ad = t.closest('[data-um-adopt]');
+    if (ad) go(ad, true);
   });
   $('um-match-folder').addEventListener('click', function () { openPick('folder', null); });
 
